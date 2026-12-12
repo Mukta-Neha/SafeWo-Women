@@ -121,11 +121,14 @@ export const ContactModal = ({
             type="tel"
             name="phone"
             required
-            placeholder="e.g. +91 98351 12345"
+            placeholder="e.g. +91 98351 12345 or 9835112345"
             value={formData.phone}
             onChange={handleChange}
             className="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
           />
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+            10-digit Indian numbers automatically default to +91 for WhatsApp & SMS. Include +country code for other countries.
+          </p>
         </div>
 
         <div>

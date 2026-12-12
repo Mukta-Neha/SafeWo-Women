@@ -1,5 +1,7 @@
 import React from 'react';
-import { Phone, Star, Edit3, Trash2, Shield } from 'lucide-react';
+import { Phone, Star, Edit3, Trash2 } from 'lucide-react';
+import { buildTelUrl, buildWhatsAppUrl } from '../../utils/phoneUtils';
+import { SmsButton } from '../common/SmsButton';
 
 export const EmergencyContactCard = ({ contact, onEdit, onDelete }) => {
   return (
@@ -44,7 +46,7 @@ export const EmergencyContactCard = ({ contact, onEdit, onDelete }) => {
       <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800/80 gap-2">
         <div className="flex items-center gap-1.5 flex-wrap">
           <a
-            href={`tel:${contact.phone}`}
+            href={buildTelUrl(contact.phone)}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-800 dark:text-slate-200 font-bold text-xs transition-colors"
             title="Call Contact"
           >
@@ -53,9 +55,10 @@ export const EmergencyContactCard = ({ contact, onEdit, onDelete }) => {
           </a>
 
           <a
-            href={`https://wa.me/${contact.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
+            href={buildWhatsAppUrl(
+              contact.phone,
               `SafeWo Safety Alert Test: Hi ${contact.name}, you are listed as an emergency contact on SafeWo.`
-            )}`}
+            )}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-colors"
@@ -64,15 +67,15 @@ export const EmergencyContactCard = ({ contact, onEdit, onDelete }) => {
             <span>WhatsApp</span>
           </a>
 
-          <a
-            href={`sms:${contact.phone}?&body=${encodeURIComponent(
-              `SafeWo Safety Alert Test: Hi ${contact.name}, you are listed as an emergency contact.`
-            )}`}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-colors"
+          <SmsButton
+            phone={contact.phone}
+            contactName={contact.name}
+            message={`SafeWo Safety Alert Test: Hi ${contact.name}, you are listed as an emergency contact.`}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-colors cursor-pointer"
             title="Send SMS"
           >
             <span>SMS</span>
-          </a>
+          </SmsButton>
         </div>
 
         <div className="flex items-center gap-1">

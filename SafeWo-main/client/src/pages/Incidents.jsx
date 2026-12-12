@@ -1,12 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import {
-  MapPin,
   List,
   Map as MapIcon,
   Plus,
-  AlertTriangle,
-  SlidersHorizontal,
 } from 'lucide-react';
 import { IncidentMap } from '../components/maps/IncidentMap';
 import { IncidentCard } from '../components/cards/IncidentCard';
@@ -15,6 +12,7 @@ import { ReportIncidentModal } from '../components/modals/ReportIncidentModal';
 import { EmptyState } from '../components/common/EmptyState';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { Pagination } from '../components/common/Pagination';
+import { LocationFocusBar } from '../components/common/LocationFocusBar';
 import {
   fetchIncidents,
   setFilter,
@@ -24,6 +22,16 @@ import {
   toggleIncidentHelpful,
 } from '../redux/slices/incidentSlice';
 import { useGeolocation } from '../hooks/useGeolocation';
+import api from '../services/api';
+
+const INCIDENT_RADIUS_OPTIONS = [
+  { value: '', label: 'All Locations' },
+  { value: '5', label: 'Within 5 km' },
+  { value: '10', label: 'Within 10 km' },
+  { value: '25', label: 'Within 25 km' },
+  { value: '50', label: 'Within 50 km' },
+  { value: '100', label: 'Within 100 km' },
+];
 
 export const Incidents = () => {
   const dispatch = useDispatch();
@@ -33,29 +41,124 @@ export const Incidents = () => {
   );
   const { user, isAuthenticated } = useSelector((state) => state.auth);
 
-  const { location: coords } = useGeolocation();
+  const {
+    location: coords,
+    source: gpsSource,
+    isFallback,
+    error: gpsError,
+    loading: gpsLoading,
+    refreshLocation,
+    setManualLocation,
+  } = useGeolocation();
+
+  const [selectedCityId, setSelectedCityId] = useState(() =>
+    gpsSource === 'manual' ? 'custom' : 'gps'
+  );
+  const [activeLocation, setActiveLocation] = useState({
+    latitude: coords.latitude,
+    longitude: coords.longitude,
+    name: coords.label || (gpsSource === 'manual' ? 'Selected Area' : 'Live GPS'),
+  });
+  const [mapCenter, setMapCenter] = useState([coords.latitude, coords.longitude]);
+  const [mapZoom, setMapZoom] = useState(12);
+  const [detectedArea, setDetectedArea] = useState('');
 
   const [viewMode, setViewMode] = useState('split'); // 'split', 'map', 'list'
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [selectedIncident, setSelectedIncident] = useState(null);
 
+  // Sync with live GPS / manual location when in gps mode
+  useEffect(() => {
+    if (selectedCityId === 'gps' && coords?.latitude && coords?.longitude) {
+      setActiveLocation({
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        name: coords.label || (gpsSource === 'manual' ? 'Selected Area' : 'Live GPS'),
+      });
+      setMapCenter([coords.latitude, coords.longitude]);
+    }
+  }, [coords?.latitude, coords?.longitude, coords?.label, gpsSource, selectedCityId]);
+
+  // Reverse geocode activeLocation for human-readable area display
+  useEffect(() => {
+    let cancelled = false;
+    const fetchArea = async () => {
+      try {
+        const res = await api.get('/safe-havens/reverse-geocode', {
+          params: { lat: activeLocation.latitude, lon: activeLocation.longitude },
+        });
+        if (!cancelled && res.data?.data?.shortName) {
+          setDetectedArea(res.data.data.shortName);
+        }
+      } catch {
+        if (!cancelled) setDetectedArea('');
+      }
+    };
+    fetchArea();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeLocation.latitude, activeLocation.longitude]);
+
+  // Fetch incidents whenever filters, page, or activeLocation change
   useEffect(() => {
     dispatch(
       fetchIncidents({
-        userLat: coords?.latitude,
-        userLon: coords?.longitude,
+        userLat: activeLocation.latitude,
+        userLon: activeLocation.longitude,
       })
     );
-  }, [dispatch, filters, currentPage, coords?.latitude, coords?.longitude]);
+  }, [dispatch, filters, currentPage, activeLocation.latitude, activeLocation.longitude]);
+
+  const handleSelectLiveGPS = async () => {
+    setSelectedCityId('gps');
+    const fresh = await refreshLocation();
+    const target = fresh || coords;
+    if (target?.latitude && target?.longitude) {
+      setActiveLocation({
+        latitude: target.latitude,
+        longitude: target.longitude,
+        name: 'Live GPS',
+      });
+      setMapCenter([target.latitude, target.longitude]);
+      setMapZoom(12);
+    }
+  };
+
+  const handleSelectPresetOrSearch = ({ id, name, lat, lon, isManual }) => {
+    setSelectedCityId(id);
+    if (isManual) {
+      setManualLocation(lat, lon, name);
+    }
+    setActiveLocation({
+      latitude: lat,
+      longitude: lon,
+      name,
+    });
+    setMapCenter([lat, lon]);
+    setMapZoom(12);
+    setSelectedIncident(null);
+    dispatch(setPage(1));
+  };
 
   const handleFilterChange = (newFilters) => {
     dispatch(setFilter(newFilters));
     dispatch(setPage(1));
+    if (newFilters.radiusKm !== undefined) {
+      const r = parseFloat(newFilters.radiusKm);
+      if (r && r <= 10) setMapZoom(13);
+      else if (r && r <= 25) setMapZoom(11);
+      else if (r && r <= 100) setMapZoom(9);
+      else setMapZoom(12);
+      setMapCenter([activeLocation.latitude, activeLocation.longitude]);
+    }
   };
 
   const handleResetFilters = () => {
     dispatch(resetFilters());
     dispatch(setPage(1));
+    setMapCenter([activeLocation.latitude, activeLocation.longitude]);
+    setMapZoom(12);
   };
 
   const handlePageChange = (newPage) => {
@@ -67,9 +170,26 @@ export const Incidents = () => {
     const resultAction = await dispatch(createIncident(formData));
     if (createIncident.fulfilled.match(resultAction)) {
       setIsReportModalOpen(false);
-      dispatch(fetchIncidents());
+      dispatch(
+        fetchIncidents({
+          userLat: activeLocation.latitude,
+          userLon: activeLocation.longitude,
+        })
+      );
     }
   };
+
+  const handleSelectIncident = (inc) => {
+    setSelectedIncident(inc);
+    if (Number.isFinite(inc.latitude) && Number.isFinite(inc.longitude)) {
+      setMapCenter([inc.latitude, inc.longitude]);
+      setMapZoom(15);
+    }
+  };
+
+  const emptyDescription = filters.radiusKm
+    ? `No safety incidents have been reported within ${filters.radiusKm} km of ${detectedArea || activeLocation.name}. Try expanding the radius or viewing all locations.`
+    : 'No safety incidents match your selected filters. Try broadening your criteria.';
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
@@ -81,11 +201,11 @@ export const Incidents = () => {
               Safety Incidents Explorer
             </h1>
             <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
-              {total} Reported
+              {total} {filters.radiusKm ? `Within ${filters.radiusKm} km` : 'Reported'}
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            Real-time community-driven safety alerts and incident mapping.
+            Real-time community-driven safety alerts sorted and filtered by proximity to your location.
           </p>
         </div>
 
@@ -133,34 +253,38 @@ export const Incidents = () => {
           </div>
 
           {/* Report Button */}
-          {isAuthenticated ? (
-            <button
-              type="button"
-              onClick={() => setIsReportModalOpen(true)}
-              className="flex-1 sm:flex-initial px-5 py-2.5 rounded-2xl font-bold text-xs sm:text-sm bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-500/20 flex items-center justify-center gap-2 transition-transform active:scale-95"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Report Incident</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setIsReportModalOpen(true)}
-              className="flex-1 sm:flex-initial px-5 py-2.5 rounded-2xl font-bold text-xs sm:text-sm bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-500/20 flex items-center justify-center gap-2"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Report Incident</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setIsReportModalOpen(true)}
+            className="flex-1 sm:flex-initial px-5 py-2.5 rounded-2xl font-bold text-xs sm:text-sm bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-500/20 flex items-center justify-center gap-2 transition-transform active:scale-95"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Report Incident</span>
+          </button>
         </div>
       </div>
+
+      {/* Location Selector & Area Search */}
+      <LocationFocusBar
+        activeLocation={activeLocation}
+        selectedCityId={selectedCityId}
+        detectedArea={detectedArea}
+        isFallback={isFallback}
+        gpsLoading={gpsLoading}
+        gpsError={gpsError}
+        onSelectLiveGPS={handleSelectLiveGPS}
+        onSelectPresetOrSearch={handleSelectPresetOrSearch}
+        radiusKm={filters.radiusKm || ''}
+        radiusOptions={INCIDENT_RADIUS_OPTIONS}
+        onRadiusChange={(val) => handleFilterChange({ radiusKm: val })}
+      />
 
       {/* Filters Bar */}
       <IncidentFilters
         filters={filters}
         onFilterChange={handleFilterChange}
         onReset={handleResetFilters}
-        hasLocation={!!(coords?.latitude && coords?.longitude)}
+        hasLocation={!!(activeLocation.latitude && activeLocation.longitude)}
       />
 
       {/* Dynamic Content Views */}
@@ -168,9 +292,13 @@ export const Incidents = () => {
         <div className="space-y-4">
           <IncidentMap
             incidents={incidents}
-            userLocation={coords}
+            userLocation={activeLocation}
+            center={mapCenter}
+            zoom={mapZoom}
+            radiusKm={filters.radiusKm}
+            selectedIncidentId={selectedIncident?._id}
             height="650px"
-            onMarkerClick={(inc) => setSelectedIncident(inc)}
+            onMarkerClick={handleSelectIncident}
           />
         </div>
       )}
@@ -182,9 +310,11 @@ export const Incidents = () => {
           ) : incidents.length === 0 ? (
             <EmptyState
               title="No incidents found"
-              description="No safety incidents match your selected filters. Try broadening your criteria."
-              actionText="Report Incident"
-              onAction={() => setIsReportModalOpen(true)}
+              description={emptyDescription}
+              actionText={filters.radiusKm ? 'Show All Locations' : 'Report Incident'}
+              onAction={() =>
+                filters.radiusKm ? handleFilterChange({ radiusKm: '' }) : setIsReportModalOpen(true)
+              }
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -194,6 +324,8 @@ export const Incidents = () => {
                   incident={incident}
                   onToggleHelpful={(id) => dispatch(toggleIncidentHelpful(id))}
                   currentUserId={user?._id}
+                  isSelected={selectedIncident?._id === incident._id}
+                  onSelect={handleSelectIncident}
                 />
               ))}
             </div>
@@ -213,9 +345,13 @@ export const Incidents = () => {
           <div className="lg:col-span-6 lg:sticky lg:top-24">
             <IncidentMap
               incidents={incidents}
-              userLocation={coords}
+              userLocation={activeLocation}
+              center={mapCenter}
+              zoom={mapZoom}
+              radiusKm={filters.radiusKm}
+              selectedIncidentId={selectedIncident?._id}
               height="580px"
-              onMarkerClick={(inc) => setSelectedIncident(inc)}
+              onMarkerClick={handleSelectIncident}
             />
           </div>
 
@@ -225,10 +361,12 @@ export const Incidents = () => {
               <LoadingSpinner text="Loading incidents..." />
             ) : incidents.length === 0 ? (
               <EmptyState
-                title="No incidents in this view"
-                description="No safety incidents found matching your query."
-                actionText="Report Incident"
-                onAction={() => setIsReportModalOpen(true)}
+                title="No incidents in this area"
+                description={emptyDescription}
+                actionText={filters.radiusKm ? 'Show All Locations' : 'Report Incident'}
+                onAction={() =>
+                  filters.radiusKm ? handleFilterChange({ radiusKm: '' }) : setIsReportModalOpen(true)
+                }
               />
             ) : (
               incidents.map((incident) => (
@@ -237,6 +375,8 @@ export const Incidents = () => {
                   incident={incident}
                   onToggleHelpful={(id) => dispatch(toggleIncidentHelpful(id))}
                   currentUserId={user?._id}
+                  isSelected={selectedIncident?._id === incident._id}
+                  onSelect={handleSelectIncident}
                 />
               ))
             )}
@@ -255,7 +395,7 @@ export const Incidents = () => {
         isOpen={isReportModalOpen}
         onClose={() => setIsReportModalOpen(false)}
         onSubmit={handleCreateIncident}
-        currentLocation={coords}
+        currentLocation={activeLocation}
       />
     </div>
   );

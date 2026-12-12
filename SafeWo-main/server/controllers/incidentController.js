@@ -75,27 +75,39 @@ const getIncidents = async (req, res, next) => {
       return obj;
     });
 
-    // Calculate distance if coordinates provided
-    if (userLat && userLon) {
-      const uLat = parseFloat(userLat);
-      const uLon = parseFloat(userLon);
+    // Calculate distance if valid coordinates provided
+    const uLat = parseFloat(userLat);
+    const uLon = parseFloat(userLon);
+    const hasValidCoords = Number.isFinite(uLat) && Number.isFinite(uLon);
 
+    if (hasValidCoords) {
       incidents = incidents.map((inc) => {
+        if (!Number.isFinite(inc.latitude) || !Number.isFinite(inc.longitude)) {
+          return inc;
+        }
         const distanceKm = calculateDistanceKm(uLat, uLon, inc.latitude, inc.longitude);
         return {
           ...inc,
           distanceKm: parseFloat(distanceKm.toFixed(2)),
+          distanceMeters: Math.round(distanceKm * 1000),
         };
       });
 
-      // Filter by radius if provided
-      if (radiusKm && !isNaN(radiusKm)) {
-        incidents = incidents.filter((inc) => inc.distanceKm <= parseFloat(radiusKm));
+      // Filter by radius if a positive radiusKm is provided
+      const parsedRadius = parseFloat(radiusKm);
+      if (Number.isFinite(parsedRadius) && parsedRadius > 0) {
+        incidents = incidents.filter(
+          (inc) => inc.distanceKm !== undefined && inc.distanceKm <= parsedRadius
+        );
       }
 
       // Sort by distance if requested
       if (sortBy === 'distance') {
-        incidents.sort((a, b) => a.distanceKm - b.distanceKm);
+        incidents.sort((a, b) => {
+          const distDiff = (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity);
+          if (distDiff !== 0) return distDiff;
+          return new Date(b.createdAt) - new Date(a.createdAt);
+        });
       }
     }
 

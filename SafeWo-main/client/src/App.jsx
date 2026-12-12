@@ -7,6 +7,7 @@ import { Navbar } from './components/common/Navbar';
 import { MobileNav } from './components/common/MobileNav';
 import { ActiveSOSBanner } from './components/common/ActiveSOSBanner';
 import { SOSModal } from './components/common/SOSModal';
+import { SmsActionModal } from './components/common/SmsActionModal';
 
 // Route Guards
 import { ProtectedRoute } from './components/routes/ProtectedRoute';
@@ -275,6 +276,9 @@ export function App() {
 
       {/* Stealth Camouflage Cloak Fullscreen Disguise */}
       <StealthCloak isActive={isCloakActive} onClose={() => setIsCloakActive(false)} />
+
+      {/* Global SMS Dispatch / Desktop Helper Modal */}
+      <SmsActionModal />
     </div>
   );
 }

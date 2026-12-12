@@ -1,10 +1,14 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, Phone, CheckCircle2, ChevronRight } from 'lucide-react';
+import { Phone, CheckCircle2, ChevronRight } from 'lucide-react';
 import { formatRelativeTime } from '../../utils/formatters';
+import { buildWhatsAppUrl } from '../../utils/phoneUtils';
+import { SmsButton } from './SmsButton';
 
 export const ActiveSOSBanner = ({ alert, onResolve }) => {
   if (!alert) return null;
+
+  const sosText = `🚨 EMERGENCY SOS ALERT!\nI need immediate assistance at my current location:\n📍 Live Map: https://maps.google.com/?q=${alert.latitude},${alert.longitude}\nPlease contact me or call 112 immediately!`;
 
   return (
     <div className="sticky top-0 z-40 bg-gradient-to-r from-red-600 via-rose-600 to-red-700 text-white shadow-lg border-b border-red-500/40">
@@ -41,9 +45,7 @@ export const ActiveSOSBanner = ({ alert, onResolve }) => {
           </a>
 
           <a
-            href={`https://wa.me/?text=${encodeURIComponent(
-              `🚨 EMERGENCY SOS ALERT!\nI need immediate assistance at my current location:\n📍 Live Map: https://maps.google.com/?q=${alert.latitude},${alert.longitude}\nPlease contact me or call 112 immediately!`
-            )}`}
+            href={buildWhatsAppUrl('', sosText)}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs transition-colors shadow-sm"
@@ -51,6 +53,14 @@ export const ActiveSOSBanner = ({ alert, onResolve }) => {
           >
             <span>WhatsApp SOS</span>
           </a>
+
+          <SmsButton
+            message={sosText}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-colors shadow-sm cursor-pointer"
+            title="Send SOS via SMS"
+          >
+            <span>SMS SOS</span>
+          </SmsButton>
 
           <Link
             to="/sos"

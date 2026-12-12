@@ -6,7 +6,7 @@ const initialFilters = {
   category: 'ALL',
   severity: 'ALL',
   dateRange: 'ALL',
-  sortBy: 'newest',
+  sortBy: 'distance',
   radiusKm: '',
 };
 

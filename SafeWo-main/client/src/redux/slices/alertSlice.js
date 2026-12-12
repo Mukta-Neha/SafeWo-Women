@@ -3,6 +3,7 @@ import api from '../../services/api';
 
 const initialState = {
   activeAlert: null,
+  autoDispatch: null,
   alerts: [],
   currentAlertDetails: null,
   loading: false,
@@ -118,6 +119,7 @@ const alertSlice = createSlice({
     },
     clearActiveAlert: (state) => {
       state.activeAlert = null;
+      state.autoDispatch = null;
     },
     clearAlertError: (state) => {
       state.error = null;
@@ -133,6 +135,7 @@ const alertSlice = createSlice({
       .addCase(triggerSOSAlert.fulfilled, (state, action) => {
         state.sosTriggering = false;
         state.activeAlert = action.payload;
+        state.autoDispatch = action.payload?.autoDispatch || null;
       })
       .addCase(triggerSOSAlert.rejected, (state, action) => {
         state.sosTriggering = false;
@@ -145,6 +148,7 @@ const alertSlice = createSlice({
       // Resolve SOS
       .addCase(resolveSOSAlert.fulfilled, (state, action) => {
         state.activeAlert = null;
+        state.autoDispatch = null;
         const index = state.alerts.findIndex((a) => a._id === action.payload._id);
         if (index !== -1) {
           state.alerts[index] = action.payload;
@@ -153,6 +157,7 @@ const alertSlice = createSlice({
       // Cancel SOS
       .addCase(cancelSOSAlert.fulfilled, (state, action) => {
         state.activeAlert = null;
+        state.autoDispatch = null;
         const index = state.alerts.findIndex((a) => a._id === action.payload._id);
         if (index !== -1) {
           state.alerts[index] = action.payload;

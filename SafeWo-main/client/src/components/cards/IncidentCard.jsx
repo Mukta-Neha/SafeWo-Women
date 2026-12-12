@@ -4,7 +4,7 @@ import { MapPin, ThumbsUp, Clock, Eye, AlertTriangle } from 'lucide-react';
 import { SeverityBadge, CategoryBadge } from '../common/Badge';
 import { formatRelativeTime } from '../../utils/formatters';
 
-export const IncidentCard = ({ incident, onToggleHelpful, currentUserId }) => {
+export const IncidentCard = ({ incident, onToggleHelpful, currentUserId, isSelected = false, onSelect }) => {
   const isHelpful =
     currentUserId && incident.helpfulUsers
       ? incident.helpfulUsers.some((u) => (typeof u === 'string' ? u === currentUserId : u?._id === currentUserId))
@@ -13,7 +13,16 @@ export const IncidentCard = ({ incident, onToggleHelpful, currentUserId }) => {
   const helpfulCount = incident.helpfulUsers ? incident.helpfulUsers.length : 0;
 
   return (
-    <div className="p-5 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-card hover:border-rose-300/80 dark:hover:border-rose-900/60 transition-all flex flex-col justify-between">
+    <div
+      onClick={() => onSelect && onSelect(incident)}
+      className={`p-5 bg-white dark:bg-slate-900 rounded-3xl border shadow-card transition-all flex flex-col justify-between ${
+        onSelect ? 'cursor-pointer' : ''
+      } ${
+        isSelected
+          ? 'border-rose-500 ring-2 ring-rose-500/20'
+          : 'border-slate-200/80 dark:border-slate-800 hover:border-rose-300/80 dark:hover:border-rose-900/60'
+      }`}
+    >
       <div>
         {/* Badges Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -29,7 +38,9 @@ export const IncidentCard = ({ incident, onToggleHelpful, currentUserId }) => {
 
         {/* Title */}
         <h4 className="font-bold text-slate-900 dark:text-white text-base mb-2 leading-snug hover:text-rose-600 dark:hover:text-rose-400 transition-colors">
-          <Link to={`/incidents/${incident._id}`}>{incident.title}</Link>
+          <Link to={`/incidents/${incident._id}`} onClick={(e) => e.stopPropagation()}>
+            {incident.title}
+          </Link>
         </h4>
 
         {/* Location / Address */}
@@ -38,7 +49,7 @@ export const IncidentCard = ({ incident, onToggleHelpful, currentUserId }) => {
           <span className="truncate">{incident.address}</span>
           {incident.distanceKm !== undefined && (
             <span className="text-rose-600 dark:text-rose-400 font-semibold flex-shrink-0">
-              &bull; {incident.distanceKm} km away
+              &bull; {incident.distanceKm < 1 ? `${Math.round(incident.distanceKm * 1000)} m` : `${incident.distanceKm} km`} away
             </span>
           )}
         </div>
@@ -53,7 +64,10 @@ export const IncidentCard = ({ incident, onToggleHelpful, currentUserId }) => {
       <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
         <button
           type="button"
-          onClick={() => onToggleHelpful && onToggleHelpful(incident._id)}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleHelpful && onToggleHelpful(incident._id);
+          }}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition-colors ${
             isHelpful
               ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300'
@@ -67,6 +81,7 @@ export const IncidentCard = ({ incident, onToggleHelpful, currentUserId }) => {
 
         <Link
           to={`/incidents/${incident._id}`}
+          onClick={(e) => e.stopPropagation()}
           className="inline-flex items-center gap-1 font-bold text-rose-600 dark:text-rose-400 hover:underline"
         >
           <span>Details</span>

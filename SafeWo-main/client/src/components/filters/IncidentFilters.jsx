@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, Filter, RotateCcw, SlidersHorizontal, MapPin } from 'lucide-react';
+import { Search, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { INCIDENT_CATEGORIES } from '../../utils/constants';
 
 export const IncidentFilters = ({
@@ -25,7 +25,7 @@ export const IncidentFilters = ({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         {/* Search Keyword */}
         <div className="relative">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -69,15 +69,32 @@ export const IncidentFilters = ({
           </select>
         </div>
 
+        {/* Nearby Radius Filter */}
+        <div>
+          <select
+            value={filters.radiusKm || ''}
+            onChange={(e) => onFilterChange({ radiusKm: e.target.value })}
+            disabled={!hasLocation}
+            className="w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 disabled:opacity-50"
+          >
+            <option value="">All Locations</option>
+            <option value="5">Within 5 km</option>
+            <option value="10">Within 10 km</option>
+            <option value="25">Within 25 km</option>
+            <option value="50">Within 50 km</option>
+            <option value="100">Within 100 km</option>
+          </select>
+        </div>
+
         {/* Sort Order */}
         <div>
           <select
-            value={filters.sortBy || 'newest'}
+            value={filters.sortBy || 'distance'}
             onChange={(e) => onFilterChange({ sortBy: e.target.value })}
             className="w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
           >
-            <option value="newest">Sort: Most Recent</option>
             {hasLocation && <option value="distance">Sort: Nearest Distance</option>}
+            <option value="newest">Sort: Most Recent</option>
           </select>
         </div>
       </div>

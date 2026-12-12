@@ -17,6 +17,8 @@ import {
   ExternalLink,
   Info,
   Mail,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { SOSButton } from '../components/common/SOSButton';
@@ -33,12 +35,14 @@ import {
 import { fetchContacts } from '../redux/slices/contactSlice';
 import { useGeolocation } from '../hooks/useGeolocation';
 import { getSocket } from '../services/socket';
+import { buildTelUrl, buildWhatsAppUrl } from '../utils/phoneUtils';
+import { SmsButton } from '../components/common/SmsButton';
 
 export const SOSPage = () => {
   const dispatch = useDispatch();
 
   const { user } = useSelector((state) => state.auth);
-  const { activeAlert, sosTriggering } = useSelector((state) => state.alert);
+  const { activeAlert, autoDispatch: storeAutoDispatch, sosTriggering } = useSelector((state) => state.alert);
   const { contacts } = useSelector((state) => state.contact);
 
   const { location: coords, refreshLocation } = useGeolocation({
@@ -48,6 +52,8 @@ export const SOSPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [dispatchStatus, setDispatchStatus] = useState(null);
+  const [whatsappPopupBlocked, setWhatsappPopupBlocked] = useState(false);
+  const [copiedSosText, setCopiedSosText] = useState(false);
   const audioContextRef = useRef(null);
   const oscillatorIntervalRef = useRef(null);
 
@@ -144,11 +150,35 @@ export const SOSPage = () => {
       const autoDispatch = resultAction.payload?.autoDispatch;
       if (autoDispatch) {
         setDispatchStatus(autoDispatch);
-        // Instant auto-launch WhatsApp in a new tab with live GPS coordinates pre-filled
+        // Attempt instant auto-launch WhatsApp in a new tab with live GPS coordinates pre-filled
         if (autoDispatch.primaryWhatsAppUrl) {
-          window.open(autoDispatch.primaryWhatsAppUrl, '_blank');
+          const win = window.open(autoDispatch.primaryWhatsAppUrl, '_blank', 'noopener,noreferrer');
+          if (!win || win.closed || typeof win.closed === 'undefined') {
+            setWhatsappPopupBlocked(true);
+          } else {
+            setWhatsappPopupBlocked(false);
+          }
         }
       }
+    }
+  };
+
+  const effectiveDispatch = dispatchStatus || storeAutoDispatch;
+  const activeLat = activeAlert?.latitude ?? coords?.latitude;
+  const activeLon = activeAlert?.longitude ?? coords?.longitude;
+  const sosBroadcastText = `🚨 EMERGENCY SOS ALERT from ${user?.name || 'SafeWo User'} (${user?.phone || 'Emergency'})!\nI need immediate assistance at my current location.\n📍 Live Map: https://maps.google.com/?q=${activeLat},${activeLon}\nPlease call me or contact 112 immediately!`;
+  const primaryContact = contacts.find((c) => c.isPrimary) || contacts[0];
+  const primaryWhatsAppHref =
+    effectiveDispatch?.primaryWhatsAppUrl ||
+    buildWhatsAppUrl(primaryContact?.phone || '', sosBroadcastText);
+
+  const handleCopySosMessage = async () => {
+    try {
+      await navigator.clipboard.writeText(sosBroadcastText);
+      setCopiedSosText(true);
+      setTimeout(() => setCopiedSosText(false), 2500);
+    } catch {
+      // Fallback ignored
     }
   };
 
@@ -233,27 +263,62 @@ export const SOSPage = () => {
           </div>
 
           {/* Auto-Dispatch Real-Time Status Card */}
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-emerald-500/40 dark:border-emerald-500/30 shadow-card bg-gradient-to-r from-emerald-500/5 via-teal-500/5 to-transparent">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-emerald-500/40 dark:border-emerald-500/30 shadow-card bg-gradient-to-r from-emerald-500/5 via-teal-500/5 to-transparent space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
                   <CheckCircle2 className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base">
-                    Auto-Dispatch Systems Active
+                    SOS Alert & Dispatch Controls
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Emergency alerts and live coordinates were automatically sent to your circle upon tapping SOS.
+                    Use 1-tap WhatsApp & SMS buttons below to notify your contacts immediately (no pop-up blocker).
                   </p>
                 </div>
               </div>
-              <span className="self-start sm:self-center px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
-                ✅ Auto Dispatched
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={primaryWhatsAppHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setWhatsappPopupBlocked(false)}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span>{primaryContact ? `WhatsApp ${primaryContact.name.split(' ')[0]}` : 'Send WhatsApp'}</span>
+                </a>
+                <SmsButton
+                  phone={primaryContact?.phone || ''}
+                  contactName={primaryContact?.name || ''}
+                  message={sosBroadcastText}
+                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span>{primaryContact ? `SMS ${primaryContact.name.split(' ')[0]}` : 'Send SMS'}</span>
+                </SmsButton>
+                <button
+                  type="button"
+                  onClick={handleCopySosMessage}
+                  className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-1.5 transition-colors"
+                  title="Copy SOS message with live GPS link"
+                >
+                  {copiedSosText ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedSosText ? 'Copied' : 'Copy SOS'}</span>
+                </button>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+            {whatsappPopupBlocked && (
+              <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Your browser blocked automatic WhatsApp pop-up launch. Tap <strong>WhatsApp</strong> above or beside any contact to send immediately.
+                </span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {/* 1. Automated Email */}
               <div className="p-3 bg-slate-50 dark:bg-slate-800/80 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 space-y-1">
                 <div className="flex items-center gap-2 font-bold text-xs text-slate-800 dark:text-slate-200">
@@ -261,33 +326,48 @@ export const SOSPage = () => {
                   <span>Automated Mail</span>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                  {dispatchStatus?.emailDispatch?.success
-                    ? `Dispatched to ${dispatchStatus.emailDispatch.recipients?.length} recipient(s) with live Google Maps link.`
+                  {effectiveDispatch?.emailDispatch?.success
+                    ? `Dispatched to ${effectiveDispatch.emailDispatch.recipients?.length || 1} recipient(s) with live map link.`
                     : contacts.some((c) => c.email)
-                    ? 'Dispatched to saved contact emails with live GPS.'
-                    : `Dispatched to ${user?.email || 'account email'}. Add contact emails in Contacts.`}
+                    ? 'Email dispatch skipped/offline. Use WhatsApp or SMS buttons for instant delivery.'
+                    : `Add contact emails in Contacts for automatic SMTP email alerts.`}
                 </p>
               </div>
 
-              {/* 2. WhatsApp Pre-fill */}
+              {/* 2. WhatsApp Dispatch */}
               <div className="p-3 bg-slate-50 dark:bg-slate-800/80 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 space-y-1">
                 <div className="flex items-center gap-2 font-bold text-xs text-slate-800 dark:text-slate-200">
                   <MessageSquare className="w-4 h-4 text-emerald-600" />
-                  <span>WhatsApp Auto-Launch</span>
+                  <span>WhatsApp Dispatch</span>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                  WhatsApp window opened with live GPS pin and emergency text pre-filled.
+                  {effectiveDispatch?.whatsappDispatch?.sent
+                    ? `Sent automatically to ${effectiveDispatch.whatsappDispatch.sentCount} contact(s) via Twilio.`
+                    : 'Ready for 1-tap send with normalized +country code and live GPS pin.'}
                 </p>
               </div>
 
-              {/* 3. Live Cloud GPS */}
+              {/* 3. Carrier / Device SMS */}
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/80 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 space-y-1">
+                <div className="flex items-center gap-2 font-bold text-xs text-slate-800 dark:text-slate-200">
+                  <Phone className="w-4 h-4 text-indigo-600" />
+                  <span>SMS Dispatch</span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                  {effectiveDispatch?.smsDispatch?.sent
+                    ? `Auto-sent via ${effectiveDispatch.smsDispatch.provider} to ${effectiveDispatch.smsDispatch.sentCount} number(s).`
+                    : 'Ready for 1-tap phone SMS (configure Fast2SMS/Twilio in server/.env for silent background SMS).'}
+                </p>
+              </div>
+
+              {/* 4. Live Cloud GPS */}
               <div className="p-3 bg-slate-50 dark:bg-slate-800/80 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 space-y-1">
                 <div className="flex items-center gap-2 font-bold text-xs text-slate-800 dark:text-slate-200">
                   <Radio className="w-4 h-4 text-rose-600" />
                   <span>Live GPS Streaming</span>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                  Streaming GPS every 3s via Socket.io & MongoDB cloud tracking.
+                  Streaming GPS continuously via Socket.io & MongoDB cloud tracking.
                 </p>
               </div>
             </div>
@@ -334,18 +414,25 @@ export const SOSPage = () => {
                   </span>
                 </div>
 
-                {/* Master WhatsApp Broadcast Button */}
-                <a
-                  href={`https://wa.me/?text=${encodeURIComponent(
-                    `🚨 EMERGENCY SOS ALERT from ${user?.name || 'SafeWo User'} (${user?.phone || 'Emergency'})!\nI need immediate assistance at my current location.\n📍 Live Map: https://maps.google.com/?q=${activeAlert.latitude || coords?.latitude},${activeAlert.longitude || coords?.longitude}\nPlease call me or contact 112 immediately!`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-2.5 px-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95"
-                >
-                  <Share2 className="w-4 h-4" />
-                  <span>Broadcast on WhatsApp</span>
-                </a>
+                {/* Master WhatsApp & SMS Broadcast Buttons */}
+                <div className="grid grid-cols-2 gap-2">
+                  <a
+                    href={buildWhatsAppUrl('', sosBroadcastText)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="py-2.5 px-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all active:scale-95"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>WhatsApp</span>
+                  </a>
+                  <SmsButton
+                    message={sosBroadcastText}
+                    className="py-2.5 px-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>Broadcast SMS</span>
+                  </SmsButton>
+                </div>
 
                 {contacts.length === 0 ? (
                   <div className="p-4 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-2xl text-center space-y-2">
@@ -370,10 +457,9 @@ export const SOSPage = () => {
                       1-Tap Dispatch to Contacts:
                     </p>
                     {contacts.map((contact) => {
-                      const cleanPhone = contact.phone.replace(/[^0-9]/g, '');
-                      const sosText = `🚨 EMERGENCY SOS from ${user?.name || 'SafeWo User'}!\nI need help right now.\n📍 Live GPS Location: https://maps.google.com/?q=${activeAlert.latitude || coords?.latitude},${activeAlert.longitude || coords?.longitude}\nPlease contact me or call 112!`;
-                      const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(sosText)}`;
-                      const smsUrl = `sms:${contact.phone}?&body=${encodeURIComponent(sosText)}`;
+                      const sosText = `🚨 EMERGENCY SOS from ${user?.name || 'SafeWo User'}!\nI need help right now.\n📍 Live GPS Location: https://maps.google.com/?q=${activeLat},${activeLon}\nPlease contact me or call 112!`;
+                      const telUrl = buildTelUrl(contact.phone);
+                      const whatsappUrl = buildWhatsAppUrl(contact.phone, sosText);
 
                       return (
                         <div
@@ -397,7 +483,7 @@ export const SOSPage = () => {
                           {/* Quick Actions */}
                           <div className="flex items-center gap-1.5 pt-1">
                             <a
-                              href={`tel:${contact.phone}`}
+                              href={telUrl}
                               className="flex-1 py-1.5 px-2 rounded-xl bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 text-slate-800 dark:text-slate-200 font-bold text-[11px] flex items-center justify-center gap-1 transition-colors"
                               title="Direct Phone Call"
                             >
@@ -414,14 +500,16 @@ export const SOSPage = () => {
                               <MessageSquare className="w-3 h-3" />
                               <span>WhatsApp</span>
                             </a>
-                            <a
-                              href={smsUrl}
-                              className="flex-1 py-1.5 px-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] flex items-center justify-center gap-1 shadow-sm transition-colors"
+                            <SmsButton
+                              phone={contact.phone}
+                              contactName={contact.name}
+                              message={sosText}
+                              className="flex-1 py-1.5 px-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] flex items-center justify-center gap-1 shadow-sm transition-colors cursor-pointer"
                               title="Send SOS via SMS"
                             >
-                              <Phone className="w-3 h-3" />
+                              <MessageSquare className="w-3 h-3" />
                               <span>SMS</span>
-                            </a>
+                            </SmsButton>
                           </div>
                         </div>
                       );

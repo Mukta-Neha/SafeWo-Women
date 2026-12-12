@@ -6,19 +6,19 @@ import { SeverityBadge, CategoryBadge } from '../common/Badge';
 import { formatRelativeTime } from '../../utils/formatters';
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from '../../utils/constants';
 
-// Helper component to center map on coordinates
-const ChangeView = ({ center, zoom }) => {
+// Helper component to center map only when target lat/lon/zoom primitives change
+const ChangeView = ({ lat, lon, zoom }) => {
   const map = useMap();
   useEffect(() => {
-    if (center && center[0] && center[1]) {
-      map.setView(center, zoom || map.getZoom());
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+      map.setView([lat, lon], zoom || map.getZoom());
     }
-  }, [center, zoom, map]);
+  }, [lat, lon, zoom, map]);
   return null;
 };
 
 // Create custom colored DivIcon for Leaflet markers
-const createIncidentIcon = (severity) => {
+const createIncidentIcon = (severity, isSelected = false) => {
   const colors = {
     CRITICAL: '#ef4444',
     HIGH: '#f97316',
@@ -26,17 +26,18 @@ const createIncidentIcon = (severity) => {
     LOW: '#10b981',
   };
   const color = colors[severity?.toUpperCase()] || '#e11d48';
+  const size = isSelected ? 38 : 32;
 
   return L.divIcon({
     className: 'custom-leaflet-marker',
     html: `
       <div style="
         background-color: ${color};
-        width: 32px;
-        height: 32px;
+        width: ${size}px;
+        height: ${size}px;
         border-radius: 50%;
         border: 3px solid white;
-        box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        box-shadow: ${isSelected ? '0 0 0 5px rgba(225,29,72,0.35), ' : ''}0 4px 10px rgba(0,0,0,0.3);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -51,8 +52,8 @@ const createIncidentIcon = (severity) => {
         </svg>
       </div>
     `,
-    iconSize: [32, 32],
-    iconAnchor: [16, 16],
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
     popupAnchor: [0, -18],
   });
 };
@@ -66,32 +67,44 @@ const userLocationIcon = L.divIcon({
       height: 22px;
       border-radius: 50%;
       border: 3px solid white;
-      box-shadow: 0 0 15px rgba(37,99,235,0.6);
+      box-shadow: 0 0 0 6px rgba(37,99,235,0.28);
     "></div>
   `,
   iconSize: [22, 22],
   iconAnchor: [11, 11],
 });
 
+const formatDist = (km) =>
+  km < 1 ? `${Math.round(km * 1000)} m away` : `${km} km away`;
+
 export const IncidentMap = ({
   incidents = [],
   userLocation,
   center,
   zoom = DEFAULT_MAP_ZOOM,
+  radiusKm = '',
+  selectedIncidentId = null,
   height = '500px',
   onMarkerClick,
 }) => {
-  const mapCenter = center || (userLocation ? [userLocation.latitude, userLocation.longitude] : DEFAULT_MAP_CENTER);
+  const targetLat = center?.[0] ?? userLocation?.latitude ?? DEFAULT_MAP_CENTER[0];
+  const targetLon = center?.[1] ?? userLocation?.longitude ?? DEFAULT_MAP_CENTER[1];
+  const parsedRadiusKm = parseFloat(radiusKm);
+  const showRadiusCircle =
+    Number.isFinite(parsedRadiusKm) &&
+    parsedRadiusKm > 0 &&
+    userLocation?.latitude &&
+    userLocation?.longitude;
 
   return (
     <div style={{ height }} className="w-full rounded-3xl overflow-hidden shadow-card border border-slate-200/80 dark:border-slate-800 relative z-0">
       <MapContainer
-        center={mapCenter}
+        center={[targetLat, targetLon]}
         zoom={zoom}
         scrollWheelZoom={true}
         className="w-full h-full"
       >
-        <ChangeView center={mapCenter} zoom={zoom} />
+        <ChangeView lat={targetLat} lon={targetLon} zoom={zoom} />
 
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -107,32 +120,53 @@ export const IncidentMap = ({
             >
               <Popup>
                 <div className="text-center p-1">
-                  <span className="font-bold text-xs text-blue-600">Your Current Location</span>
+                  <span className="font-bold text-xs text-blue-600 block">
+                    {userLocation.name || 'Your Focus Location'}
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-500">
+                    {userLocation.latitude.toFixed(4)}, {userLocation.longitude.toFixed(4)}
+                  </span>
                 </div>
               </Popup>
             </Marker>
-            <Circle
-              center={[userLocation.latitude, userLocation.longitude]}
-              radius={userLocation.accuracy || 40}
-              pathOptions={{
-                color: '#3b82f6',
-                fillColor: '#3b82f6',
-                fillOpacity: 0.15,
-                weight: 1,
-              }}
-            />
+
+            {showRadiusCircle ? (
+              <Circle
+                center={[userLocation.latitude, userLocation.longitude]}
+                radius={parsedRadiusKm * 1000}
+                pathOptions={{
+                  color: '#e11d48',
+                  fillColor: '#e11d48',
+                  fillOpacity: 0.08,
+                  weight: 1.5,
+                  dashArray: '5, 5',
+                }}
+              />
+            ) : (
+              <Circle
+                center={[userLocation.latitude, userLocation.longitude]}
+                radius={userLocation.accuracy || 40}
+                pathOptions={{
+                  color: '#3b82f6',
+                  fillColor: '#3b82f6',
+                  fillOpacity: 0.15,
+                  weight: 1,
+                }}
+              />
+            )}
           </>
         )}
 
         {/* Incident Markers */}
         {incidents.map((incident) => {
-          if (!incident.latitude || !incident.longitude) return null;
+          if (!Number.isFinite(incident.latitude) || !Number.isFinite(incident.longitude)) return null;
+          const isSelected = selectedIncidentId === incident._id;
 
           return (
             <Marker
               key={incident._id}
               position={[incident.latitude, incident.longitude]}
-              icon={createIncidentIcon(incident.severity)}
+              icon={createIncidentIcon(incident.severity, isSelected)}
               eventHandlers={{
                 click: () => onMarkerClick && onMarkerClick(incident),
               }}
@@ -146,9 +180,14 @@ export const IncidentMap = ({
                   <h5 className="font-bold text-xs text-slate-900 mb-1 leading-snug">
                     {incident.title}
                   </h5>
-                  <p className="text-[11px] text-slate-500 mb-2 truncate">
+                  <p className="text-[11px] text-slate-500 mb-1 truncate">
                     {incident.address}
                   </p>
+                  {incident.distanceKm !== undefined && (
+                    <p className="text-[11px] font-bold text-rose-600 mb-2">
+                      {formatDist(incident.distanceKm)}
+                    </p>
+                  )}
                   <div className="flex items-center justify-between text-[10px] text-slate-400 border-t pt-1.5">
                     <span>{formatRelativeTime(incident.createdAt)}</span>
                     <Link

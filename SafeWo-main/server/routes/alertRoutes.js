@@ -8,6 +8,7 @@ const {
   cancelAlert,
   getAlerts,
   getAlertById,
+  sendDirectSMS,
 } = require('../controllers/alertController');
 const { protect } = require('../middleware/auth');
 const { sosValidation } = require('../middleware/validation');
@@ -15,6 +16,7 @@ const { sosValidation } = require('../middleware/validation');
 router.use(protect);
 
 router.post('/sos', sosValidation, triggerSOS);
+router.post('/send-sms', sendDirectSMS);
 router.get('/active', getActiveAlert);
 router.post('/location', updateLiveLocation);
 router.get('/', getAlerts);

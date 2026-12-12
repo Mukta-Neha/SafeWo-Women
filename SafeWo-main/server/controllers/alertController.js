@@ -9,7 +9,7 @@ const {
   emitLocationUpdate,
   emitNotificationNew,
 } = require('../socket/socketHandler');
-const { sendEmergencyNotifications } = require('../services/notificationService');
+const { sendEmergencyNotifications, buildDispatchLinks, sendSingleSMS } = require('../services/notificationService');
 
 // @desc    Trigger one-click SOS emergency alert
 // @route   POST /api/alerts/sos
@@ -25,11 +25,30 @@ const triggerSOS = async (req, res, next) => {
     });
 
     if (existingActive) {
+      const contacts = await EmergencyContact.find({ userId: req.user.id });
+      const links = buildDispatchLinks({
+        user: req.user,
+        alert: {
+          latitude: existingActive.latitude,
+          longitude: existingActive.longitude,
+        },
+        contacts,
+      });
+
       return res.status(200).json({
         success: true,
         message: 'An active SOS alert is already in progress',
         data: existingActive,
         alreadyActive: true,
+        autoDispatch: {
+          emergencyMessage: links.emergencyMessage,
+          mapsLink: links.mapsLink,
+          primaryWhatsAppUrl: links.primaryWhatsAppUrl,
+          generalWhatsAppLink: links.generalWhatsAppLink,
+          primarySmsUrl: links.primarySmsUrl,
+          generalSmsLink: links.generalSmsLink,
+          contactsDispatched: links.contactsDispatched,
+        },
       });
     }
 
@@ -99,9 +118,15 @@ const triggerSOS = async (req, res, next) => {
       message: '🚨 Emergency SOS broadcast successfully!',
       data: alert,
       autoDispatch: {
+        emergencyMessage: dispatchInfo.emergencyMessage,
+        mapsLink: dispatchInfo.mapsLink,
         emailDispatch: dispatchInfo.emailDispatch,
+        smsDispatch: dispatchInfo.smsDispatch,
+        whatsappDispatch: dispatchInfo.whatsappDispatch,
         primaryWhatsAppUrl: dispatchInfo.primaryWhatsAppUrl,
         generalWhatsAppLink: dispatchInfo.generalWhatsAppLink,
+        primarySmsUrl: dispatchInfo.primarySmsUrl,
+        generalSmsLink: dispatchInfo.generalSmsLink,
         contactsDispatched: dispatchInfo.contactsDispatched,
       },
     });
@@ -348,6 +373,29 @@ const getAlertById = async (req, res, next) => {
   }
 };
 
+// @desc    Send or prepare a single SMS alert for an emergency contact
+// @route   POST /api/alerts/send-sms
+// @access  Private
+const sendDirectSMS = async (req, res, next) => {
+  try {
+    const { phone, contactName, message } = req.body;
+    if (!message || !String(message).trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'SMS message body is required',
+      });
+    }
+
+    const result = await sendSingleSMS({ phone, contactName, message });
+    res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   triggerSOS,
   getActiveAlert,
@@ -356,4 +404,5 @@ module.exports = {
   cancelAlert,
   getAlerts,
   getAlertById,
+  sendDirectSMS,
 };

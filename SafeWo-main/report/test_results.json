@@ -1,0 +1,140 @@
+{
+  "timestamp": "2026-12-10T15:57:40.538Z",
+  "results": [
+    {
+      "id": "TC-01",
+      "module": "System Health",
+      "scenario": "GET /api/health server readiness probe",
+      "expected": "HTTP 200 with status=\"online\"",
+      "actual": "HTTP 200, status=\"online\"",
+      "pass": true,
+      "ms": 9.43
+    },
+    {
+      "id": "TC-02",
+      "module": "Authentication & RBAC",
+      "scenario": "GET /api/contacts without JWT token",
+      "expected": "HTTP 401 Unauthorized",
+      "actual": "HTTP 401 (Not authorized to access this route. Please log in.)",
+      "pass": true,
+      "ms": 11.74
+    },
+    {
+      "id": "TC-03",
+      "module": "Authentication & Validation",
+      "scenario": "POST /api/auth/register with <6 char password",
+      "expected": "HTTP 400 validation error",
+      "actual": "HTTP 400 (Password must be at least 6 characters)",
+      "pass": true,
+      "ms": 144.08
+    },
+    {
+      "id": "TC-04",
+      "module": "Authentication",
+      "scenario": "POST /api/auth/login with priya@safewo.demo",
+      "expected": "HTTP 200 with JWT token and role=\"USER\"",
+      "actual": "HTTP 200, user=\"Priya Sharma\", role=\"USER\"",
+      "pass": true,
+      "ms": 294.9
+    },
+    {
+      "id": "TC-05",
+      "module": "Role-Based Access Control",
+      "scenario": "GET /api/admin/stats using USER token",
+      "expected": "HTTP 403 Forbidden",
+      "actual": "HTTP 403 (User role 'USER' is not authorized to access this resource.)",
+      "pass": true,
+      "ms": 23.48
+    },
+    {
+      "id": "TC-06",
+      "module": "Authentication",
+      "scenario": "POST /api/auth/login with admin@safewo.demo",
+      "expected": "HTTP 200 with JWT token and role=\"ADMIN\"",
+      "actual": "HTTP 200, role=\"ADMIN\"",
+      "pass": true,
+      "ms": 174.48
+    },
+    {
+      "id": "TC-07",
+      "module": "Incident Explorer",
+      "scenario": "GET /api/incidents sorted by Haversine distance within 15 km of Ranchi",
+      "expected": "HTTP 200, distanceKm <= 15 and sorted ascending",
+      "actual": "HTTP 200, count=5, firstDist=0.69 km, sorted=true",
+      "pass": true,
+      "ms": 53.45
+    },
+    {
+      "id": "TC-08",
+      "module": "Incident Reporting",
+      "scenario": "POST /api/incidents with anonymous=true (then cleanup)",
+      "expected": "HTTP 201, status=\"PENDING\", reporter masked as \"Anonymous Reporter\"",
+      "actual": "HTTP 201, status=\"PENDING\", masked=true",
+      "pass": true,
+      "ms": 71.11
+    },
+    {
+      "id": "TC-09",
+      "module": "Geofencing & Safe Zones",
+      "scenario": "POST /api/safe-zones/check inside Morabadi perimeter",
+      "expected": "HTTP 200 with insideSafeZone=true",
+      "actual": "HTTP 200, insideSafeZone=true, zone=\"Home (Morabadi)\"",
+      "pass": true,
+      "ms": 16.45
+    },
+    {
+      "id": "TC-10",
+      "module": "Geofencing & Safe Zones",
+      "scenario": "POST /api/safe-zones/check at Kolkata (outside Ranchi zones)",
+      "expected": "HTTP 200 with insideSafeZone=false",
+      "actual": "HTTP 200, insideSafeZone=false",
+      "pass": true,
+      "ms": 13.6
+    },
+    {
+      "id": "TC-11",
+      "module": "Safe Havens",
+      "scenario": "GET /api/safe-havens within 10 km of Ranchi",
+      "expected": "HTTP 200 with nearby verified havens <= 10 km",
+      "actual": "HTTP 200, count=5, closest=Kotwali Police Station & Women Desk (0 km)",
+      "pass": true,
+      "ms": 82.64
+    },
+    {
+      "id": "TC-12",
+      "module": "Route Safety Evaluator",
+      "scenario": "POST /api/safe-havens/route-score for Ranchi corridor",
+      "expected": "HTTP 200 with safetyScore in [15, 98] and riskLevel",
+      "actual": "HTTP 200, score=65%, risk=MODERATE",
+      "pass": true,
+      "ms": 41.76
+    },
+    {
+      "id": "TC-13",
+      "module": "SOS Emergency & Tracking",
+      "scenario": "Trigger/reuse SOS, stream location breadcrumb, resolve alert",
+      "expected": "HTTP 200/201, Location logged, final status=\"RESOLVED\"",
+      "actual": "SOS HTTP 201 (preActive=false), Loc HTTP 200, Resolve HTTP 200 (RESOLVED)",
+      "pass": true,
+      "ms": 121.57
+    },
+    {
+      "id": "TC-14",
+      "module": "Safe Journey Monitor",
+      "scenario": "Start journey -> safety check-in -> complete trip",
+      "expected": "HTTP 201/200, final status=\"completed\"",
+      "actual": "Start HTTP 201, Check-in HTTP 200, Complete HTTP 200 (completed)",
+      "pass": true,
+      "ms": 79.25
+    },
+    {
+      "id": "TC-15",
+      "module": "Admin Analytics",
+      "scenario": "GET /api/admin/stats MongoDB aggregation pipeline",
+      "expected": "HTTP 200 with totals, categories, severities, and 6-month trends",
+      "actual": "HTTP 200, users=7, incidents=21, trends=6",
+      "pass": true,
+      "ms": 95.81
+    }
+  ]
+}
